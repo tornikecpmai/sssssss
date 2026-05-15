@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grow or Escape</title>
+  <style>
+    html, body { margin:0; padding:0; overflow:hidden; background:#050712; font-family:Arial,sans-serif; color:white; touch-action:none; }
+    canvas { display:block; background:radial-gradient(circle at center,#101733 0%,#050712 70%); }
+    #ui { position:fixed; top:16px; left:16px; z-index:10; font-size:18px; line-height:1.5; text-shadow:0 0 10px #00eaff; }
+    #center { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; background:rgba(0,0,0,.38); z-index:20; text-align:center; }
+    h1 { font-size:52px; margin:0 0 12px; text-shadow:0 0 24px #00eaff; }
+    p { font-size:18px; opacity:.9; }
+    button { margin-top:18px; padding:14px 28px; border:0; border-radius:999px; background:#00eaff; color:#06111f; font-size:18px; font-weight:bold; cursor:pointer; box-shadow:0 0 24px #00eaff; position:relative; z-index:9999; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    #hint { position:fixed; bottom:118px; width:100%; text-align:center; color:rgba(255,255,255,.7); font-size:14px; z-index:10; }
+    #controlPad { position:fixed; left:0; right:0; bottom:0; height:105px; z-index:11; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,rgba(0,234,255,.03),rgba(0,234,255,.16)); border-top:2px solid rgba(0,234,255,.45); box-shadow:0 -10px 35px rgba(0,234,255,.12); color:rgba(255,255,255,.82); font-size:15px; letter-spacing:.4px; text-shadow:0 0 10px #00eaff; }
+    #controlPad:before { content:""; width:58px; height:58px; border-radius:50%; border:2px solid rgba(0,234,255,.5); box-shadow:0 0 18px rgba(0,234,255,.35); position:absolute; }
+    #controlPad span { margin-top:70px; }
+  </style>
+</head>
+<body>
+<div id="ui">
+Multiplier: <span id="mult">x1.00</span><br>
+Status: <span id="status">Grow</span>
+</div>
+<div id="hint">Eat blue dots • Avoid red bombs • Escape through yellow portal</div>
+<div id="controlPad"><span>CONTROL AREA — აქედან მართე ბურთი</span></div>
+<div id="center">
+<h1>GROW OR ESCAPE</h1>
+<p>ჭამე multiplier dots, გაიზარდე და მოძრავ portal-ში გაიტანე მოგება.</p>
+<button id="startBtn">START ROUND</button>
+</div>
+<canvas id="game"></canvas>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const multEl=document.getElementById('mult'),statusEl=document.getElementById('status'),center=document.getElementById('center');
+let W,H,player,dots,bombs,portal,startTime,running=false,mouse={x:0,y:0};
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight;if(!mouse.x){mouse.x=W/2;mouse.y=H/2;}}
+addEventListener('resize',resize);resize();
+
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
+addEventListener('touchmove',e=>{
+ if(e.touches[0]){
+  e.preventDefault();
+  const t=e.touches[0];
+  mouse.x=t.clientX;
+  mouse.y=t.clientY;
+ }
+},{passive:false});
+
+function rand(a,b){return Math.random()*(b-a)+a;}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+
+function dot(){
+ return{x:rand(30,W-30),y:rand(30,H-120),r:8,v:[.08,.12,.18,.25][Math.floor(Math.random()*4)]}
+}
+
+function bomb(){
+ return{x:rand(40,W-40),y:rand(40,H-120),r:12}
+}
+
+function startGame(){
+ player={x:W/2,y:H/2,r:16,m:1,s:.11};
+ dots=Array.from({length:45},dot);
+ bombs=Array.from({length:8},bomb);
+ portal={x:rand(80,W-80),y:rand(80,H-120),r:36,active:false,lastMove:0};
+ startTime=performance.now();
+ running=true;
+ center.style.display='none';
+ requestAnimationFrame(loop);
+}
+
+document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('startBtn').addEventListener('touchend',e=>{
+ e.preventDefault();
+ startGame();
+},{passive:false});
+
+function endGame(t,msg){
+ running=false;
+ center.innerHTML='<h1>'+t+'</h1><p>'+msg+'</p><p>Final: x'+player.m.toFixed(2)+'</p><button onclick="location.reload()">PLAY AGAIN</button>';
+ center.style.display='flex';
+}
+
+function glow(x,y,r,c,g){
+ ctx.save();
+ ctx.shadowBlur=g;
+ ctx.shadowColor=c;
+ ctx.fillStyle=c;
+ ctx.beginPath();
+ ctx.arc(x,y,r,0,Math.PI*2);
+ ctx.fill();
+ ctx.restore();
+}
+
+function loop(now){
+ if(!running)return;
+
+ const elapsed=now-startTime;
+
+ if(elapsed>2000){
+  portal.active=true;
+  statusEl.textContent='ESCAPE!';
+ }
+
+ if(elapsed>15000){
+  endGame('LOST','Arena collapsed.');
+  return;
+ }
+
+ player.x+=(mouse.x-player.x)*0.08;
+ player.y+=(mouse.y-player.y)*0.08;
+
+ for(let i=dots.length-1;i>=0;i--){
+  if(dist(player,dots[i])<player.r+dots[i].r){
+   player.m+=dots[i].v;
+   player.r+=dots[i].v*3;
+   dots.splice(i,1);
+   dots.push(dot());
+  }
+ }
+
+ for(const b of bombs){
+  if(dist(player,b)<player.r+b.r){
+   endGame('BOOM!','You hit a bomb.');
+   return;
+  }
+ }
+
+ if(portal.active&&now-portal.lastMove>1500){
+  portal.x=rand(80,W-80);
+  portal.y=rand(80,H-120);
+  portal.lastMove=now;
+ }
+
+ if(portal.active&&dist(player,portal)<player.r+portal.r*.7){
+  endGame('SUCCESS','You escaped!');
+  return;
+ }
+
+ ctx.clearRect(0,0,W,H);
+
+ dots.forEach(d=>glow(d.x,d.y,d.r,'#00eaff',18));
+ bombs.forEach(b=>glow(b.x,b.y,b.r,'#ff245d',24));
+
+ if(portal.active){
+  glow(portal.x,portal.y,portal.r,'#ffe600',35);
+ }
+
+ glow(player.x,player.y,player.r,player.m>3?'#ffd700':'#8affff',34);
+
+ ctx.fillStyle='#06111f';
+ ctx.font='bold 14px Arial';
+ ctx.textAlign='center';
+ ctx.fillText(player.m.toFixed(2)+'x',player.x,player.y+5);
+
+ multEl.textContent='x'+player.m.toFixed(2);
+
+ requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
